@@ -1,0 +1,301 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111126">
+  <title>CODE QUEST</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="auth-mode">
+
+  <section id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <a class="brand auth-brand" href="#">
+        <span class="brand-mark">&lt;/&gt;</span>
+        <span>CODE <b>QUEST</b></span>
+      </a>
+
+      <div class="auth-heading">
+        <p class="eyebrow">TON AVENTURE COMMENCE ICI</p>
+        <h1 id="auth-title">Créer un compte</h1>
+        <p id="auth-description" class="muted">Crée ton profil pour sauvegarder ta progression.</p>
+      </div>
+
+      <form id="auth-form">
+        <label for="auth-username">Pseudo</label>
+        <input id="auth-username" type="text" maxlength="20" minlength="3" placeholder="Ton pseudo" autocomplete="username" required>
+
+        <label for="auth-password">Mot de passe</label>
+        <input id="auth-password" type="password" minlength="6" placeholder="6 caractères minimum" autocomplete="new-password" required>
+
+        <label id="confirm-label" for="auth-confirm">Confirmer le mot de passe</label>
+        <input id="auth-confirm" type="password" minlength="6" placeholder="Répète ton mot de passe" autocomplete="new-password">
+
+        <p id="auth-message" class="auth-message" aria-live="polite"></p>
+        <button id="auth-submit" class="primary-button" type="submit">Créer mon compte</button>
+      </form>
+
+      <div class="auth-switch">
+        <span id="auth-switch-text">Tu as déjà un compte ?</span>
+        <button id="auth-switch" type="button">Se connecter</button>
+      </div>
+
+      <p class="auth-note">Compte local : tes données restent sur cet appareil.</p>
+    </div>
+  </section>
+
+  <section id="onboarding-screen" class="onboarding-screen hidden">
+    <div class="onboarding-card">
+      <a class="brand auth-brand" href="#">
+        <span class="brand-mark">&lt;/&gt;</span>
+        <span>CODE <b>QUEST</b></span>
+      </a>
+
+      <div class="onboarding-progress">
+        <div id="onboarding-progress-bar"></div>
+      </div>
+      <p id="onboarding-step-label" class="eyebrow">ÉTAPE 1 SUR 4</p>
+
+      <section id="onboarding-avatar-step" class="onboarding-step">
+        <h1>Choisis ton avatar</h1>
+        <p class="muted">Quel personnage te représentera dans CODE QUEST ?</p>
+        <div id="avatar-grid" class="avatar-grid"></div>
+        <button id="avatar-next" class="primary-button" disabled>Continuer</button>
+      </section>
+
+      <section id="onboarding-questions-step" class="onboarding-step hidden">
+        <h1>Faisons connaissance</h1>
+        <p class="muted">Quelques questions pour adapter ton expérience.</p>
+
+        <div class="question-group">
+          <h3>1. As-tu déjà appris à programmer ?</h3>
+          <label class="choice-card"><input type="radio" name="experience" value="never"> Jamais, je débute complètement</label>
+          <label class="choice-card"><input type="radio" name="experience" value="little"> Un peu, j'ai déjà essayé</label>
+          <label class="choice-card"><input type="radio" name="experience" value="regular"> Oui, je connais déjà les bases</label>
+        </div>
+
+        <div class="question-group">
+          <h3>2. Pourquoi veux-tu apprendre à coder ?</h3>
+          <label class="choice-card"><input type="radio" name="goal" value="web"> Créer des sites et des applications</label>
+          <label class="choice-card"><input type="radio" name="goal" value="games"> Créer des jeux vidéo</label>
+          <label class="choice-card"><input type="radio" name="goal" value="career"> Découvrir le métier de développeur</label>
+          <label class="choice-card"><input type="radio" name="goal" value="curiosity"> Par curiosité et pour apprendre</label>
+        </div>
+
+        <div class="question-group">
+          <h3>3. Quelle façon d'apprendre préfères-tu ?</h3>
+          <label class="choice-card"><input type="radio" name="learning" value="practice"> Faire des exercices pratiques</label>
+          <label class="choice-card"><input type="radio" name="learning" value="explain"> Lire des explications simples</label>
+          <label class="choice-card"><input type="radio" name="learning" value="challenge"> Résoudre des petits défis</label>
+        </div>
+
+        <p id="questions-error" class="auth-message"></p>
+        <div class="onboarding-actions">
+          <button id="questions-back" class="secondary-button" type="button">Retour</button>
+          <button id="questions-next" class="primary-button" type="button">Commencer le quiz</button>
+        </div>
+      </section>
+
+      <section id="onboarding-quiz-step" class="onboarding-step hidden">
+        <div class="quiz-topline">
+          <span class="pill" id="quiz-counter">Question 1/8</span>
+          <span class="muted small" id="quiz-score-label">Évalue tes connaissances</span>
+        </div>
+        <div class="quiz-progress-track"><div id="quiz-progress-bar"></div></div>
+        <p class="eyebrow">TEST DE POSITIONNEMENT</p>
+        <h1 id="quiz-question">Question</h1>
+        <p id="quiz-description" class="muted"></p>
+        <div id="quiz-options" class="answer-list"></div>
+        <p id="quiz-error" class="auth-message"></p>
+        <div class="onboarding-actions">
+          <button id="quiz-back" class="secondary-button" type="button">Retour</button>
+          <button id="quiz-next" class="primary-button" type="button" disabled>Valider</button>
+        </div>
+      </section>
+
+      <section id="onboarding-result-step" class="onboarding-step hidden">
+        <div class="result-icon">🏆</div>
+        <p class="eyebrow">TON PROFIL EST PRÊT</p>
+        <h1 id="result-title">Bienvenue dans CODE QUEST !</h1>
+        <p id="result-description" class="muted"></p>
+
+        <div class="result-level-card">
+          <span class="result-level-label">TON NIVEAU ESTIMÉ</span>
+          <strong id="result-level">Débutant</strong>
+          <span id="result-score" class="muted">0/8 bonnes réponses</span>
+        </div>
+
+        <div class="result-recommendation">
+          <span>🎯</span>
+          <div>
+            <b>Ton point de départ</b>
+            <p id="result-recommendation-text">Algorithmique</p>
+          </div>
+        </div>
+
+        <button id="finish-onboarding" class="primary-button">Découvrir mon parcours</button>
+      </section>
+    </div>
+  </section>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="CODE QUEST accueil">
+        <span class="brand-mark">&lt;/&gt;</span>
+        <span>CODE <b>QUEST</b></span>
+      </a>
+      <div class="top-stats">
+        <div class="stat"><span>🔥</span><b id="streak">0</b></div>
+        <div class="stat"><span>💎</span><b id="gems">0</b></div>
+        <div class="stat"><span>⚡</span><b id="xp">0 XP</b></div>
+      </div>
+    </header>
+
+    <main>
+      <section id="home-screen" class="screen active">
+        <div class="welcome-row">
+          <div>
+            <p class="eyebrow">TON ESPACE D'APPRENTISSAGE</p>
+            <h1>Prêt à coder ?</h1>
+            <p class="muted">Une petite leçon aujourd'hui, de grandes compétences demain.</p>
+          </div>
+          <div class="avatar" id="home-avatar">👨‍💻</div>
+        </div>
+
+        <div id="streak-notice" class="streak-notice hidden" role="status" aria-live="polite"></div>
+
+        <div class="daily-card">
+          <div class="daily-icon">🎯</div>
+          <div class="daily-copy">
+            <b>Objectif quotidien</b>
+            <span>Termine une leçon pour garder ta série.</span>
+          </div>
+          <div class="daily-progress">
+            <strong id="daily-count">0/1</strong>
+            <small>leçon</small>
+          </div>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">TON PARCOURS</p>
+            <h2 id="course-title">Algorithmique</h2>
+          </div>
+          <span class="pill" id="course-progress">0 / 40</span>
+        </div>
+
+        <div class="course-tabs" id="course-tabs"></div>
+
+        <div class="unit-heading">
+          <span class="unit-dot"></span>
+          <div>
+            <b id="unit-title">Unité 1 · Les bases</b>
+            <small id="unit-subtitle">Comprendre la logique de programmation</small>
+          </div>
+        </div>
+
+        <div id="lesson-path" class="lesson-path"></div>
+      </section>
+
+      <section id="lesson-screen" class="screen">
+        <div class="lesson-top">
+          <button class="icon-button" id="close-lesson" aria-label="Quitter la leçon">✕</button>
+          <div class="progress-track"><div id="lesson-progress-bar"></div></div>
+          <span id="lesson-counter" class="muted small">1/5</span>
+        </div>
+
+        <div class="lesson-content">
+          <p class="eyebrow" id="lesson-kind">LEÇON · ALGORITHMIQUE</p>
+          <h1 id="lesson-question">Chargement…</h1>
+          <p id="lesson-explanation" class="lesson-explanation"></p>
+          <div id="lesson-code" class="code-example"></div>
+          <div id="lesson-options" class="answer-list"></div>
+          <div id="lesson-feedback" class="feedback hidden"></div>
+        </div>
+
+        <div class="lesson-footer">
+          <button id="check-answer" class="primary-button" disabled>Vérifier</button>
+        </div>
+      </section>
+
+      <section id="lab-screen" class="screen">
+        <p class="eyebrow">ESPACE DE PRATIQUE</p>
+        <h1>Code Lab</h1>
+        <p class="muted">Écris du JavaScript et observe immédiatement le résultat.</p>
+
+        <div class="editor-card">
+          <div class="editor-toolbar">
+            <span>● main.js</span>
+            <span>JavaScript</span>
+          </div>
+          <textarea id="code-input" spellcheck="false" autocapitalize="off">const prenom = "Alex";
+console.log("Bonjour " + prenom + " !");
+</textarea>
+          <div class="editor-actions">
+            <button id="run-code" class="primary-button">▶ Exécuter</button>
+            <button id="reset-code" class="secondary-button">Réinitialiser</button>
+          </div>
+          <div class="console-title">CONSOLE</div>
+          <pre id="code-output" class="console-output">Le résultat apparaîtra ici…</pre>
+        </div>
+        <p class="hint">Astuce : essaie de modifier le prénom ou le message, puis exécute ton code.</p>
+      </section>
+
+      <section id="profile-screen" class="screen">
+        <p class="eyebrow">TON ÉVOLUTION</p>
+        <h1>Profil</h1>
+
+        <div class="profile-card">
+          <div class="avatar large" id="profile-avatar">👨‍💻</div>
+          <div>
+            <h2 id="profile-name">Apprenti développeur</h2>
+            <p class="muted">Niveau <b id="level">1</b></p>
+            <p class="muted profile-learning-level" id="profile-learning-level">Niveau de code : non évalué</p>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="metric"><strong id="profile-xp">0</strong><span>XP gagnés</span></div>
+          <div class="metric"><strong id="profile-lessons">0</strong><span>Leçons terminées</span></div>
+          <div class="metric"><strong id="profile-streak">0</strong><span>Jours de série</span></div>
+          <div class="metric"><strong id="profile-best-streak">0</strong><span>Meilleure série</span></div>
+          <div class="metric"><strong id="profile-gems">0</strong><span>Pièces</span></div>
+        </div>
+
+        <div class="daily-card">
+          <div class="daily-icon">🏆</div>
+          <div class="daily-copy">
+            <b>Premier pas</b>
+            <span>Terminer ta première leçon.</span>
+          </div>
+          <span id="first-achievement" class="pill">À obtenir</span>
+        </div>
+
+        <div class="account-settings">
+          <p class="eyebrow">TON COMPTE</p>
+          <p class="muted">Ta progression est enregistrée sur cet appareil.</p>
+
+          <button id="logout-button" class="secondary-button" type="button">
+            Se déconnecter
+          </button>
+
+          <button id="delete-account-button" class="secondary-button" type="button">
+            Supprimer mon compte
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-screen="home-screen"><span>⌂</span><small>Parcours</small></button>
+      <button class="nav-item" data-screen="lab-screen"><span>⌨</span><small>Code Lab</small></button>
+      <button class="nav-item" data-screen="profile-screen"><span>◉</span><small>Profil</small></button>
+    </nav>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

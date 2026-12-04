@@ -1,0 +1,1783 @@
+
+const STORAGE_KEY = "codeQuestSave_v1";
+const ACCOUNTS_KEY = "codeQuestAccounts_v1";
+const SESSION_KEY = "codeQuestSession_v1";
+const BACKUP_VERSION = 1;
+
+const defaults = {
+  xp: 0,
+  gems: 0,
+  streak: 0,
+  bestStreak: 0,
+  completed: [],
+  course: "algo",
+  lastDay: null,
+  bugUsedWeek: null,
+  pendingBugDay: null,
+  streakNotice: "",
+  streakNoticeDate: null,
+  onboardingCompleted: true,
+  avatar: "avatar_garcon1.png",
+  profile: null,
+  quizScore: null,
+  quizAnswers: []
+};
+
+const AVATARS = [
+  { file: "avatar_garcon1.png", label: "Garçon 1" },
+  { file: "avatar_fille1.png", label: "Fille 1" },
+  { file: "avatar_garcon2.png", label: "Garçon 2" },
+  { file: "avatar_fille2.png", label: "Fille 2" },
+  { file: "avatar_garcon3.png", label: "Garçon 3" },
+  { file: "avatar_fille3.png", label: "Fille 3" }
+];
+
+const QUIZ = [
+  {
+    question: "À quoi sert un algorithme ?",
+    description: "Choisis la meilleure réponse.",
+    options: [
+      "À décorer une page web",
+      "À décrire une suite d'étapes pour résoudre un problème",
+      "À stocker des photos",
+      "À connecter un ordinateur à Internet"
+    ],
+    answer: 1
+  },
+  {
+    question: "Que représente une variable en programmation ?",
+    description: "Pense à une boîte qui contient une information.",
+    options: [
+      "Un espace qui stocke une valeur",
+      "Une erreur dans le programme",
+      "Un type d'ordinateur",
+      "Une image"
+    ],
+    answer: 0
+  },
+  {
+    question: "À quoi sert une condition `if` ?",
+    description: "Elle permet au programme de prendre une décision.",
+    options: [
+      "À répéter toujours le même code",
+      "À supprimer une variable",
+      "À exécuter du code selon une condition",
+      "À créer une image"
+    ],
+    answer: 2
+  },
+  {
+    question: "Quelle balise HTML crée un titre principal ?",
+    description: "HTML sert à structurer le contenu d'une page.",
+    options: ["<p>", "<h1>", "<img>", "<footer>"],
+    answer: 1
+  },
+  {
+    question: "À quoi sert principalement CSS ?",
+    description: "CSS travaille avec le HTML.",
+    options: [
+      "À styliser une page web",
+      "À créer une base de données",
+      "À calculer des nombres",
+      "À envoyer des e-mails"
+    ],
+    answer: 0
+  },
+  {
+    question: "Quelle instruction JavaScript affiche un message dans la console ?",
+    description: "C'est une instruction très utilisée pour tester du code.",
+    options: [
+      "print.page()",
+      "show.message()",
+      "console.log()",
+      "display.html()"
+    ],
+    answer: 2
+  },
+  {
+    question: "En JavaScript, quel symbole teste une égalité stricte ?",
+    description: "Attention à la différence entre affectation et comparaison.",
+    options: ["=", "===", "=>", "!="],
+    answer: 1
+  },
+  {
+    question: "Quel mot-clé permet de définir une fonction en Python ?",
+    description: "Python est un langage de programmation.",
+    options: ["function", "func", "define", "def"],
+    answer: 3
+  }
+];
+
+let accounts = [];
+let currentAccount = null;
+let save = { ...defaults };
+let selectedCourse = "algo";
+let activeLesson = null;
+let selectedAnswer = null;
+let answered = false;
+let authMode = "register";
+
+let selectedAvatar = "avatar_garcon1.png";
+let quizIndex = 0;
+let quizAnswers = [];
+let selectedQuizAnswer = null;
+
+/* STOCKAGE */
+
+function readJSON(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return value ? JSON.parse(value) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJSON(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+function loadAccounts() {
+  const result = readJSON(ACCOUNTS_KEY, []);
+  return Array.isArray(result) ? result : [];
+}
+
+function saveAccounts() {
+  writeJSON(ACCOUNTS_KEY, accounts);
+}
+
+function getSaveKey(accountId) {
+  return STORAGE_KEY + "_" + accountId;
+}
+
+function loadAccountSave(accountId) {
+  const stored = readJSON(getSaveKey(accountId), null);
+  return stored ? { ...defaults, ...stored } : { ...defaults };
+}
+
+function persist() {
+  if (!currentAccount) return;
+
+  writeJSON(getSaveKey(currentAccount.id), save);
+  updateStats();
+}
+
+/* SAUVEGARDE ET RESTAURATION */
+
+function createBackup() {
+  const backupAccounts = loadAccounts();
+  const backupSaves = {};
+
+  backupAccounts.forEach(account => {
+    if (!account || !account.id) return;
+
+    backupSaves[account.id] = readJSON(
+      getSaveKey(account.id),
+      { ...defaults }
+    );
+  });
+
+  return {
+    application: "CODE QUEST",
+    backupVersion: BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
+    accounts: backupAccounts,
+    saves: backupSaves
+  };
+}
+
+function exportBackup() {
+  try {
+    const backup = createBackup();
+
+    if (!backup.accounts.length) {
+      alert("Aucun compte à sauvegarder.");
+      return;
+    }
+
+    const content = JSON.stringify(backup, null, 2);
+    const blob = new Blob(
+      [content],
+      { type: "application/json" }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    const date = new Date().toISOString().slice(0, 10);
+
+    link.href = url;
+    link.download = "code-quest-sauvegarde-" + date + ".json";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    alert("Sauvegarde exportée. Conserve ce fichier dans un endroit sûr.");
+  } catch (error) {
+    alert("Impossible de créer la sauvegarde : " + error.message);
+  }
+}
+
+function validateBackup(data) {
+  if (!data || typeof data !== "object") {
+    throw new Error("Le fichier ne contient pas de sauvegarde valide.");
+  }
+
+  if (data.application !== "CODE QUEST") {
+    throw new Error("Ce fichier ne provient pas de CODE QUEST.");
+  }
+
+  if (data.backupVersion !== BACKUP_VERSION) {
+    throw new Error("La version de cette sauvegarde n'est pas compatible.");
+  }
+
+  if (!Array.isArray(data.accounts)) {
+    throw new Error("La liste des comptes est invalide.");
+  }
+
+  if (
+    !data.saves ||
+    typeof data.saves !== "object" ||
+    Array.isArray(data.saves)
+  ) {
+    throw new Error("Les données de progression sont invalides.");
+  }
+
+  const ids = new Set();
+
+  for (const account of data.accounts) {
+    if (
+      !account ||
+      typeof account.id !== "string" ||
+      typeof account.username !== "string" ||
+      typeof account.salt !== "string" ||
+      typeof account.passwordHash !== "string"
+    ) {
+      throw new Error("Un compte dans cette sauvegarde est invalide.");
+    }
+
+    if (ids.has(account.id)) {
+      throw new Error("Cette sauvegarde contient des identifiants en double.");
+    }
+
+    ids.add(account.id);
+
+    if (!Object.prototype.hasOwnProperty.call(data.saves, account.id)) {
+      throw new Error("La progression d'un compte est manquante.");
+    }
+
+    const accountSave = data.saves[account.id];
+
+    if (
+      !accountSave ||
+      typeof accountSave !== "object" ||
+      !Array.isArray(accountSave.completed)
+    ) {
+      throw new Error("Une progression de compte est invalide.");
+    }
+  }
+
+  return true;
+}
+
+async function importBackup(file) {
+  if (!file) return;
+
+  try {
+    const content = await file.text();
+    const backup = JSON.parse(content);
+
+    validateBackup(backup);
+
+    const confirmed = confirm(
+      "Restaurer cette sauvegarde ?\n\n" +
+      backup.accounts.length + " compte(s) seront importés.\n\n" +
+      "Les comptes et progressions actuellement présents dans CODE QUEST seront remplacés."
+    );
+
+    if (!confirmed) return;
+
+    localStorage.setItem(
+      ACCOUNTS_KEY,
+      JSON.stringify(backup.accounts)
+    );
+
+    backup.accounts.forEach(account => {
+      localStorage.setItem(
+        getSaveKey(account.id),
+        JSON.stringify({
+          ...defaults,
+          ...backup.saves[account.id]
+        })
+      );
+    });
+
+    localStorage.removeItem(SESSION_KEY);
+
+    alert(
+      "Sauvegarde restaurée. CODE QUEST va redémarrer. Tu pourras te connecter avec ton compte habituel."
+    );
+
+    window.location.reload();
+
+  } catch (error) {
+    alert(
+      "Restauration impossible : " +
+      (error.message || "fichier invalide.")
+    );
+  }
+}
+
+function createBackupPanel() {
+  if (document.getElementById("backup-panel")) return;
+
+  const style = document.createElement("style");
+
+  style.textContent = `
+    #backup-panel {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 99999;
+      font-family: inherit;
+    }
+
+    #backup-panel details {
+      background: #171a2b;
+      color: #ffffff;
+      border: 1px solid #444866;
+      border-radius: 12px;
+      padding: 10px 12px;
+      box-shadow: 0 5px 22px rgba(0,0,0,.3);
+      min-width: 190px;
+    }
+
+    #backup-panel summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 700;
+      list-style-position: inside;
+    }
+
+    #backup-panel .backup-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    #backup-panel button {
+      width: 100%;
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #ffffff;
+      background: #6654d9;
+    }
+
+    #backup-panel button:last-child {
+      background: #303650;
+    }
+
+    #backup-panel button:active {
+      transform: scale(.98);
+    }
+
+    #backup-panel .backup-description {
+      font-size: 11px;
+      line-height: 1.4;
+      color: #c4c7d8;
+      margin: 10px 0 0;
+    }
+
+    #backup-file-input {
+      display: none;
+    }
+  `;
+
+  document.head.appendChild(style);
+
+  const panel = document.createElement("div");
+  panel.id = "backup-panel";
+
+  panel.innerHTML = `
+    <details>
+      <summary>Sauvegarde</summary>
+      <div class="backup-actions">
+        <button type="button" id="backup-export">
+          Exporter mes données
+        </button>
+        <button type="button" id="backup-import">
+          Restaurer une sauvegarde
+        </button>
+      </div>
+      <p class="backup-description">
+        Exporte régulièrement tes données pour éviter de perdre ta progression.
+      </p>
+    </details>
+    <input
+      type="file"
+      id="backup-file-input"
+      accept=".json,application/json"
+    >
+  `;
+
+  document.body.appendChild(panel);
+
+  const exportButton = document.getElementById("backup-export");
+  const importButton = document.getElementById("backup-import");
+  const fileInput = document.getElementById("backup-file-input");
+
+  exportButton.addEventListener("click", exportBackup);
+
+  importButton.addEventListener("click", () => {
+    fileInput.click();
+  });
+
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files[0];
+
+    if (file) {
+      await importBackup(file);
+    }
+
+    fileInput.value = "";
+  });
+}
+
+/* GESTION DES DATES */
+
+function getLocalDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function dateKeyToDate(dateKey) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function getDateDifference(firstKey, secondKey) {
+  if (!firstKey || !secondKey) return 0;
+
+  const first = dateKeyToDate(firstKey);
+  const second = dateKeyToDate(secondKey);
+
+  const firstUTC = Date.UTC(
+    first.getFullYear(),
+    first.getMonth(),
+    first.getDate()
+  );
+
+  const secondUTC = Date.UTC(
+    second.getFullYear(),
+    second.getMonth(),
+    second.getDate()
+  );
+
+  return Math.round((secondUTC - firstUTC) / 86400000);
+}
+
+function addDaysToDateKey(dateKey, amount) {
+  const date = dateKeyToDate(dateKey);
+  date.setDate(date.getDate() + amount);
+  return getLocalDateKey(date);
+}
+
+function getWeekKey(dateKey) {
+  const date = dateKeyToDate(dateKey);
+  const day = date.getDay();
+  const difference = day === 0 ? -6 : 1 - day;
+
+  date.setDate(date.getDate() + difference);
+
+  return getLocalDateKey(date);
+}
+
+/* SYSTEME DE SERIES */
+
+function prepareStreakStatus() {
+  if (!currentAccount || !save.lastDay) return;
+
+  const today = getLocalDateKey();
+  const difference = getDateDifference(save.lastDay, today);
+
+  if (difference <= 1) return;
+
+  const currentWeek = getWeekKey(today);
+
+  if (difference === 2) {
+    if (save.pendingBugDay) {
+      const expectedReturnDay =
+        addDaysToDateKey(save.pendingBugDay, 1);
+
+      if (today === expectedReturnDay) return;
+    }
+
+    if (save.bugUsedWeek !== currentWeek) {
+      save.bugUsedWeek = currentWeek;
+      save.pendingBugDay =
+        addDaysToDateKey(save.lastDay, 1);
+
+      save.streakNotice =
+        "Une anomalie informatique a été détectée. Ton absence d'hier n'a pas été comptabilisée. Termine une leçon aujourd'hui pour conserver ta série.";
+
+      save.streakNoticeDate = today;
+    } else {
+      save.streak = 0;
+      save.pendingBugDay = null;
+
+      save.streakNotice =
+        "Ta série a été interrompue. Tu peux commencer une nouvelle série dès aujourd'hui.";
+
+      save.streakNoticeDate = today;
+    }
+  } else {
+    save.streak = 0;
+    save.pendingBugDay = null;
+
+    save.streakNotice =
+      "Ta série a été interrompue. Tu peux commencer une nouvelle série dès aujourd'hui.";
+
+    save.streakNoticeDate = today;
+  }
+
+  writeJSON(getSaveKey(currentAccount.id), save);
+}
+
+function recordDailyActivity() {
+  const today = getLocalDateKey();
+
+  if (!save.lastDay) {
+    save.streak = 1;
+    save.lastDay = today;
+    save.pendingBugDay = null;
+    save.streakNotice = "";
+    save.streakNoticeDate = null;
+  } else {
+    const difference =
+      getDateDifference(save.lastDay, today);
+
+    if (difference === 0) return;
+
+    if (difference === 1) {
+      save.streak = Math.max(1, save.streak) + 1;
+      save.pendingBugDay = null;
+      save.streakNotice = "";
+      save.streakNoticeDate = null;
+    } else if (difference === 2) {
+      const currentWeek = getWeekKey(today);
+
+      const pendingBugIsValid =
+        save.pendingBugDay ===
+          addDaysToDateKey(save.lastDay, 1) &&
+        save.bugUsedWeek === currentWeek;
+
+      if (
+        pendingBugIsValid ||
+        save.bugUsedWeek !== currentWeek
+      ) {
+        save.bugUsedWeek = currentWeek;
+        save.streak = Math.max(1, save.streak);
+
+        save.streakNotice =
+          "Une anomalie informatique a été détectée. Ton absence n'a pas été comptabilisée. Ta série est conservée.";
+
+        save.streakNoticeDate = today;
+      } else {
+        save.streak = 1;
+
+        save.streakNotice =
+          "Ta série précédente a été interrompue. Une nouvelle série commence aujourd'hui.";
+
+        save.streakNoticeDate = today;
+      }
+
+      save.pendingBugDay = null;
+    } else {
+      save.streak = 1;
+      save.pendingBugDay = null;
+
+      save.streakNotice =
+        "Ta série précédente a été interrompue. Une nouvelle série commence aujourd'hui.";
+
+      save.streakNoticeDate = today;
+    }
+
+    save.lastDay = today;
+  }
+
+  save.bestStreak = Math.max(
+    Number(save.bestStreak) || 0,
+    Number(save.streak) || 0
+  );
+}
+
+function renderStreakNotice() {
+  const notice = document.getElementById("streak-notice");
+
+  if (!notice) return;
+
+  const today = getLocalDateKey();
+
+  if (
+    !save.streakNotice ||
+    save.streakNoticeDate !== today
+  ) {
+    notice.textContent = "";
+    notice.classList.add("hidden");
+    notice.classList.remove("streak-notice-success");
+    notice.classList.remove("streak-notice-warning");
+    return;
+  }
+
+  notice.textContent = save.streakNotice;
+  notice.classList.remove("hidden");
+
+  if (save.streakNotice.includes("anomalie")) {
+    notice.classList.add("streak-notice-success");
+    notice.classList.remove("streak-notice-warning");
+  } else {
+    notice.classList.add("streak-notice-warning");
+    notice.classList.remove("streak-notice-success");
+  }
+}
+
+/* AUTHENTIFICATION */
+
+function showAuth(mode = "register") {
+  authMode = mode;
+
+  document.body.classList.add("auth-mode");
+  document.getElementById("onboarding-screen").classList.add("hidden");
+
+  const title = document.getElementById("auth-title");
+  const description = document.getElementById("auth-description");
+  const confirm = document.getElementById("auth-confirm");
+  const confirmLabel = document.getElementById("confirm-label");
+  const submit = document.getElementById("auth-submit");
+  const switchText = document.getElementById("auth-switch-text");
+  const switchButton = document.getElementById("auth-switch");
+  const password = document.getElementById("auth-password");
+
+  document.getElementById("auth-form").reset();
+  showAuthMessage("");
+
+  if (mode === "register") {
+    title.textContent = "Créer un compte";
+    description.textContent =
+      "Crée ton profil pour sauvegarder ta progression.";
+
+    confirm.classList.remove("hidden");
+    confirmLabel.classList.remove("hidden");
+    confirm.required = true;
+    password.autocomplete = "new-password";
+
+    submit.textContent = "Créer mon compte";
+    switchText.textContent = "Tu as déjà un compte ?";
+    switchButton.textContent = "Se connecter";
+  } else {
+    title.textContent = "Connexion";
+    description.textContent =
+      "Retrouve ta progression et continue à apprendre.";
+
+    confirm.classList.add("hidden");
+    confirmLabel.classList.add("hidden");
+    confirm.required = false;
+    password.autocomplete = "current-password";
+
+    submit.textContent = "Se connecter";
+    switchText.textContent = "Pas encore de compte ?";
+    switchButton.textContent = "Créer un compte";
+  }
+}
+
+function showAuthMessage(message, success = false) {
+  const element = document.getElementById("auth-message");
+
+  element.textContent = message;
+  element.className = "auth-message" + (success ? " success" : "");
+}
+
+function makeId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+
+  return Date.now().toString(36) +
+    Math.random().toString(36).slice(2);
+}
+
+function randomSalt() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+
+  return Array.from(bytes, byte =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+function hexToBytes(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(
+      hex.substring(i * 2, i * 2 + 2),
+      16
+    );
+  }
+
+  return bytes;
+}
+
+async function hashPassword(password, salt) {
+  if (!crypto.subtle) {
+    throw new Error(
+      "Le navigateur ne permet pas de sécuriser le mot de passe. Ouvre le projet avec SPCK Preview."
+    );
+  }
+
+  const encoder = new TextEncoder();
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+
+  const result = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: hexToBytes(salt),
+      iterations: 120000,
+      hash: "SHA-256"
+    },
+    key,
+    256
+  );
+
+  return Array.from(new Uint8Array(result), byte =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+function equalHashes(a, b) {
+  if (a.length !== b.length) return false;
+
+  let difference = 0;
+
+  for (let i = 0; i < a.length; i++) {
+    difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+
+  return difference === 0;
+}
+
+function migrateOldSave(accountId) {
+  const oldSave = readJSON(STORAGE_KEY, null);
+
+  if (oldSave) {
+    writeJSON(getSaveKey(accountId), {
+      ...defaults,
+      ...oldSave,
+      onboardingCompleted: true
+    });
+  }
+}
+
+async function registerAccount(username, password) {
+  const cleanUsername = username.trim();
+
+  if (cleanUsername.length < 3 || cleanUsername.length > 20) {
+    throw new Error(
+      "Le pseudo doit contenir entre 3 et 20 caractères."
+    );
+  }
+
+  if (!/^[a-zA-Z0-9_-]+$/.test(cleanUsername)) {
+    throw new Error(
+      "Utilise uniquement des lettres, chiffres, tirets ou underscores."
+    );
+  }
+
+  if (password.length < 6) {
+    throw new Error(
+      "Le mot de passe doit contenir au moins 6 caractères."
+    );
+  }
+
+  if (accounts.some(account =>
+    account.username.toLowerCase() === cleanUsername.toLowerCase()
+  )) {
+    throw new Error(
+      "Ce pseudo est déjà utilisé sur cet appareil."
+    );
+  }
+
+  const salt = randomSalt();
+  const passwordHash = await hashPassword(password, salt);
+
+  const account = {
+    id: makeId(),
+    username: cleanUsername,
+    salt,
+    passwordHash
+  };
+
+  const isFirstAccount = accounts.length === 0;
+
+  accounts.push(account);
+  saveAccounts();
+
+  if (isFirstAccount) {
+    migrateOldSave(account.id);
+  }
+
+  const newSave = loadAccountSave(account.id);
+
+  newSave.onboardingCompleted = false;
+  newSave.avatar = "avatar_garcon1.png";
+  newSave.profile = null;
+  newSave.quizScore = null;
+  newSave.quizAnswers = [];
+
+  writeJSON(getSaveKey(account.id), newSave);
+
+  connectAccount(account);
+}
+
+async function loginAccount(username, password) {
+  const account = accounts.find(item =>
+    item.username.toLowerCase() === username.trim().toLowerCase()
+  );
+
+  if (!account) {
+    throw new Error("Pseudo ou mot de passe incorrect.");
+  }
+
+  const hash = await hashPassword(password, account.salt);
+
+  if (!equalHashes(hash, account.passwordHash)) {
+    throw new Error("Pseudo ou mot de passe incorrect.");
+  }
+
+  connectAccount(account);
+}
+
+function connectAccount(account) {
+  currentAccount = account;
+  save = loadAccountSave(account.id);
+  selectedCourse = save.course || "algo";
+
+  prepareStreakStatus();
+
+  writeJSON(SESSION_KEY, account.id);
+
+  document.body.classList.remove("auth-mode");
+
+  document.getElementById("profile-name").textContent =
+    account.username;
+
+  renderAvatar();
+  updateStats();
+
+  if (!save.onboardingCompleted) {
+    startOnboarding();
+    return;
+  }
+
+  document.getElementById("onboarding-screen").classList.add("hidden");
+
+  renderCourses();
+  showScreen("home-screen");
+}
+
+function logout() {
+  currentAccount = null;
+  save = { ...defaults };
+  activeLesson = null;
+
+  localStorage.removeItem(SESSION_KEY);
+
+  showAuth("login");
+}
+
+async function handleAuthSubmit(event) {
+  event.preventDefault();
+
+  const username =
+    document.getElementById("auth-username").value;
+
+  const password =
+    document.getElementById("auth-password").value;
+
+  const confirm =
+    document.getElementById("auth-confirm").value;
+
+  const submit =
+    document.getElementById("auth-submit");
+
+  submit.disabled = true;
+  showAuthMessage("Chargement…");
+
+  try {
+    if (authMode === "register") {
+      if (password !== confirm) {
+        throw new Error(
+          "Les deux mots de passe ne correspondent pas."
+        );
+      }
+
+      await registerAccount(username, password);
+    } else {
+      await loginAccount(username, password);
+    }
+  } catch (error) {
+    showAuthMessage(
+      error.message || "Une erreur est survenue."
+    );
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+/* SUPPRESSION DU COMPTE */
+
+async function deleteCurrentAccount() {
+  if (!currentAccount) return;
+
+  const confirmed = confirm(
+    "ATTENTION : cette action est définitive.\n\n" +
+    "Ton compte, ton avatar et toute ta progression seront supprimés de cet appareil.\n\n" +
+    "Les autres comptes ne seront pas touchés.\n\n" +
+    "Veux-tu vraiment continuer ?"
+  );
+
+  if (!confirmed) return;
+
+  const password = prompt(
+    "Pour confirmer la suppression, saisis le mot de passe de ce compte :"
+  );
+
+  if (password === null) return;
+
+  if (!password) {
+    alert("Tu dois saisir ton mot de passe.");
+    return;
+  }
+
+  const deleteButton =
+    document.getElementById("delete-account-button");
+
+  deleteButton.disabled = true;
+
+  try {
+    const accountToDelete = currentAccount;
+
+    const passwordHash = await hashPassword(
+      password,
+      accountToDelete.salt
+    );
+
+    if (!equalHashes(
+      passwordHash,
+      accountToDelete.passwordHash
+    )) {
+      throw new Error("Mot de passe incorrect.");
+    }
+
+    const accountId = accountToDelete.id;
+
+    const updatedAccounts = accounts.filter(
+      account => account.id !== accountId
+    );
+
+    writeJSON(ACCOUNTS_KEY, updatedAccounts);
+    localStorage.removeItem(getSaveKey(accountId));
+    localStorage.removeItem(SESSION_KEY);
+
+    accounts = updatedAccounts;
+    currentAccount = null;
+    save = { ...defaults };
+    activeLesson = null;
+    selectedAnswer = null;
+    answered = false;
+
+    alert("Le compte a été supprimé de cet appareil.");
+
+    showAuth(accounts.length > 0 ? "login" : "register");
+
+  } catch (error) {
+    alert(
+      error.message === "Mot de passe incorrect."
+        ? "Mot de passe incorrect. Le compte n'a pas été supprimé."
+        : "Une erreur est survenue pendant la suppression : " +
+          error.message
+    );
+  } finally {
+    deleteButton.disabled = false;
+  }
+}
+
+/* ONBOARDING */
+
+function startOnboarding() {
+  document.body.classList.remove("auth-mode");
+
+  document.getElementById("onboarding-screen").classList.remove("hidden");
+
+  selectedAvatar = save.avatar || "avatar_garcon1.png";
+  quizIndex = 0;
+  quizAnswers = [];
+  selectedQuizAnswer = null;
+
+  renderAvatarChoices();
+  showOnboardingStep("avatar");
+}
+
+function showOnboardingStep(step) {
+  const steps = {
+    avatar: "onboarding-avatar-step",
+    questions: "onboarding-questions-step",
+    quiz: "onboarding-quiz-step",
+    result: "onboarding-result-step"
+  };
+
+  Object.values(steps).forEach(id => {
+    document.getElementById(id).classList.add("hidden");
+  });
+
+  document.getElementById(steps[step]).classList.remove("hidden");
+
+  const progress = {
+    avatar: 25,
+    questions: 50,
+    quiz: 75,
+    result: 100
+  };
+
+  const labels = {
+    avatar: "ÉTAPE 1 SUR 4",
+    questions: "ÉTAPE 2 SUR 4",
+    quiz: "ÉTAPE 3 SUR 4",
+    result: "ÉTAPE 4 SUR 4"
+  };
+
+  document.getElementById("onboarding-progress-bar").style.width =
+    progress[step] + "%";
+
+  document.getElementById("onboarding-step-label").textContent =
+    labels[step];
+}
+
+function renderAvatarChoices() {
+  const grid = document.getElementById("avatar-grid");
+
+  grid.innerHTML = "";
+
+  AVATARS.forEach(avatar => {
+    const button = document.createElement("button");
+
+    button.type = "button";
+    button.className = "avatar-choice" +
+      (selectedAvatar === avatar.file ? " selected" : "");
+
+    const image = document.createElement("img");
+
+    image.src = "avatars/" + avatar.file;
+    image.alt = avatar.label;
+
+    const label = document.createElement("span");
+
+    label.textContent = avatar.label;
+
+    button.append(image, label);
+
+    button.addEventListener("click", () => {
+      selectedAvatar = avatar.file;
+      renderAvatarChoices();
+
+      document.getElementById("avatar-next").disabled = false;
+    });
+
+    grid.appendChild(button);
+  });
+
+  document.getElementById("avatar-next").disabled =
+    !AVATARS.some(item => item.file === selectedAvatar);
+}
+
+function renderAvatar() {
+  const avatarFile = AVATARS.some(
+    item => item.file === save.avatar
+  )
+    ? save.avatar
+    : "avatar_garcon1.png";
+
+  ["home-avatar", "profile-avatar"].forEach(id => {
+    const container = document.getElementById(id);
+
+    container.innerHTML = "";
+
+    const image = document.createElement("img");
+
+    image.src = "avatars/" + avatarFile;
+    image.alt = "Mon avatar";
+
+    image.onerror = () => {
+      container.textContent = "";
+    };
+
+    container.appendChild(image);
+  });
+}
+
+function collectProfileAnswers() {
+  const experience =
+    document.querySelector('input[name="experience"]:checked');
+
+  const goal =
+    document.querySelector('input[name="goal"]:checked');
+
+  const learning =
+    document.querySelector('input[name="learning"]:checked');
+
+  if (!experience || !goal || !learning) {
+    document.getElementById("questions-error").textContent =
+      "Réponds aux trois questions pour continuer.";
+
+    return null;
+  }
+
+  document.getElementById("questions-error").textContent = "";
+
+  return {
+    experience: experience.value,
+    goal: goal.value,
+    learning: learning.value
+  };
+}
+
+function showQuizQuestion() {
+  const question = QUIZ[quizIndex];
+
+  selectedQuizAnswer = null;
+
+  document.getElementById("quiz-counter").textContent =
+    `Question ${quizIndex + 1}/${QUIZ.length}`;
+
+  document.getElementById("quiz-progress-bar").style.width =
+    ((quizIndex + 1) / QUIZ.length * 100) + "%";
+
+  document.getElementById("quiz-question").textContent =
+    question.question;
+
+  document.getElementById("quiz-description").textContent =
+    question.description;
+
+  document.getElementById("quiz-error").textContent = "";
+
+  const options = document.getElementById("quiz-options");
+
+  options.innerHTML = "";
+
+  question.options.forEach((option, index) => {
+    const button = document.createElement("button");
+
+    button.type = "button";
+    button.className = "answer-option";
+    button.textContent = option;
+
+    button.addEventListener("click", () => {
+      selectedQuizAnswer = index;
+
+      options.querySelectorAll(".answer-option").forEach(
+        (item, i) => {
+          item.classList.toggle("selected", i === index);
+        }
+      );
+
+      document.getElementById("quiz-next").disabled = false;
+    });
+
+    options.appendChild(button);
+  });
+
+  document.getElementById("quiz-next").disabled = true;
+
+  document.getElementById("quiz-next").textContent =
+    quizIndex === QUIZ.length - 1
+      ? "Voir mon résultat"
+      : "Valider";
+}
+
+function calculateQuizResult() {
+  const score = quizAnswers.reduce((total, answer, index) => {
+    return total + (
+      answer === QUIZ[index].answer ? 1 : 0
+    );
+  }, 0);
+
+  let level;
+  let recommendation;
+
+  if (score <= 2) {
+    level = "Débutant";
+    recommendation = "Algorithmique";
+  } else if (score <= 5) {
+    level = "En progression";
+    recommendation = "HTML et CSS";
+  } else {
+    level = "Intermédiaire";
+    recommendation = "JavaScript";
+  }
+
+  return { score, level, recommendation };
+}
+
+function showQuizResult() {
+  const result = calculateQuizResult();
+
+  save.avatar = selectedAvatar;
+  save.profile = collectProfileAnswers();
+  save.quizScore = result.score;
+  save.quizAnswers = quizAnswers.slice();
+  save.estimatedLevel = result.level;
+  save.recommendedCourse = result.recommendation;
+
+  persist();
+
+  document.getElementById("result-title").textContent =
+    "Bienvenue " + currentAccount.username + " !";
+
+  document.getElementById("result-description").textContent =
+    "Ton profil est prêt. Voici le résultat de ton test de positionnement.";
+
+  document.getElementById("result-level").textContent =
+    result.level;
+
+  document.getElementById("result-score").textContent =
+    result.score + "/8 bonnes réponses";
+
+  document.getElementById("result-recommendation-text").textContent =
+    result.recommendation;
+
+  showOnboardingStep("result");
+}
+
+function finishOnboarding() {
+  save.onboardingCompleted = true;
+
+  persist();
+
+  document.getElementById("onboarding-screen").classList.add("hidden");
+
+  renderAvatar();
+  renderCourses();
+  updateStats();
+
+  showScreen("home-screen");
+}
+
+/* STATISTIQUES */
+
+function updateStats() {
+  if (!currentAccount) return;
+
+  document.getElementById("xp").textContent =
+    save.xp + " XP";
+
+  document.getElementById("gems").textContent =
+    save.gems;
+
+  document.getElementById("streak").textContent =
+    save.streak;
+
+  document.getElementById("profile-xp").textContent =
+    save.xp;
+
+  document.getElementById("profile-gems").textContent =
+    save.gems;
+
+  document.getElementById("profile-lessons").textContent =
+    save.completed.length;
+
+  document.getElementById("profile-streak").textContent =
+    save.streak;
+
+  document.getElementById("profile-best-streak").textContent =
+    save.bestStreak || 0;
+
+  document.getElementById("level").textContent =
+    1 + Math.floor(save.xp / 100);
+
+  document.getElementById("daily-count").textContent =
+    save.completed.length ? "1/1" : "0/1";
+
+  document.getElementById("first-achievement").textContent =
+    save.completed.length ? "Obtenu" : "À obtenir";
+
+  document.getElementById("profile-name").textContent =
+    currentAccount.username;
+
+  document.getElementById("profile-learning-level").textContent =
+    save.estimatedLevel
+      ? "Niveau de code : " + save.estimatedLevel
+      : "Niveau de code : non évalué";
+
+  renderStreakNotice();
+  renderAvatar();
+}
+
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(screen => {
+    screen.classList.toggle("active", screen.id === id);
+  });
+
+  document.querySelectorAll(".nav-item").forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.screen === id
+    );
+  });
+}
+
+document.querySelectorAll(".nav-item").forEach(button => {
+  button.addEventListener("click", () => {
+    showScreen(button.dataset.screen);
+  });
+});
+
+/* PARCOURS ET LEÇONS */
+
+function currentCourse() {
+  return COURSES.find(
+    course => course.id === selectedCourse
+  ) || COURSES[0];
+}
+
+function allLessons() {
+  return currentCourse().units.flatMap(
+    (unit, unitIndex) =>
+      unit.lessons.map((lesson, lessonIndex) => ({
+        ...lesson,
+        unitIndex,
+        lessonIndex,
+        key: `${selectedCourse}-${unitIndex}-${lessonIndex}`
+      }))
+  );
+}
+
+function renderCourses() {
+  if (!currentAccount) return;
+
+  const tabs = document.getElementById("course-tabs");
+
+  tabs.innerHTML = "";
+
+  COURSES.forEach(course => {
+    const button = document.createElement("button");
+
+    button.className =
+      "course-tab" +
+      (course.id === selectedCourse ? " active" : "");
+
+    button.textContent = course.short;
+
+    button.onclick = () => {
+      selectedCourse = course.id;
+      save.course = course.id;
+
+      persist();
+      renderCourses();
+    };
+
+    tabs.appendChild(button);
+  });
+
+  const course = currentCourse();
+  const lessons = allLessons();
+
+  const doneCount = lessons.filter(lesson =>
+    save.completed.includes(lesson.key)
+  ).length;
+
+  document.getElementById("course-title").textContent =
+    course.name;
+
+  document.getElementById("course-progress").textContent =
+    `${doneCount} / 40`;
+
+  const unit = course.units[0];
+
+  document.getElementById("unit-title").textContent =
+    "Unité 1 · " + unit.name;
+
+  document.getElementById("unit-subtitle").textContent =
+    unit.description;
+
+  const path = document.getElementById("lesson-path");
+
+  path.innerHTML = "";
+
+  lessons.forEach((lesson, index) => {
+    const done = save.completed.includes(lesson.key);
+
+    const previousIncomplete = lessons
+      .slice(0, index)
+      .some(previous =>
+        !save.completed.includes(previous.key)
+      );
+
+    const locked = !done && previousIncomplete;
+
+    const node = document.createElement("div");
+
+    node.className = "path-node";
+
+    const button = document.createElement("button");
+
+    button.className =
+      "lesson-node " +
+      (done ? "done" : locked ? "locked" : "current");
+
+    button.textContent =
+      done ? "✓" : locked ? "🔒" : "▶";
+
+    button.disabled = locked;
+    button.title = lesson.title;
+    button.onclick = () => openLesson(lesson);
+
+    const label = document.createElement("span");
+
+    label.className = "path-label";
+    label.textContent = lesson.title;
+
+    node.append(button, label);
+    path.appendChild(node);
+  });
+}
+
+function openLesson(lesson) {
+  activeLesson = lesson;
+  selectedAnswer = null;
+  answered = false;
+
+  showScreen("lesson-screen");
+
+  document.getElementById("lesson-kind").textContent =
+    "LEÇON · " + currentCourse().name.toUpperCase();
+
+  document.getElementById("lesson-question").textContent =
+    lesson.question;
+
+  document.getElementById("lesson-explanation").textContent =
+    lesson.explanation;
+
+  document.getElementById("lesson-code").textContent =
+    lesson.code || "";
+
+  document.getElementById("lesson-options").innerHTML = "";
+
+  const feedback =
+    document.getElementById("lesson-feedback");
+
+  feedback.className = "feedback hidden";
+  feedback.textContent = "";
+
+  const checkButton =
+    document.getElementById("check-answer");
+
+  checkButton.textContent = "Vérifier";
+  checkButton.disabled = true;
+
+  document.getElementById("lesson-counter").textContent =
+    (lesson.lessonIndex + 1) + "/" +
+    currentCourse().units[lesson.unitIndex].lessons.length;
+
+  document.getElementById("lesson-progress-bar").style.width =
+    "20%";
+
+  lesson.options.forEach((option, index) => {
+    const button = document.createElement("button");
+
+    button.className = "answer-option";
+    button.textContent = option;
+
+    button.onclick = () => {
+      if (answered) return;
+
+      selectedAnswer = index;
+
+      document.querySelectorAll(".answer-option").forEach(
+        (element, i) => {
+          element.classList.toggle(
+            "selected",
+            i === index
+          );
+        }
+      );
+
+      checkButton.disabled = false;
+    };
+
+    document.getElementById("lesson-options").appendChild(button);
+  });
+}
+
+document.getElementById("check-answer").onclick = () => {
+  if (!activeLesson) return;
+
+  const feedback =
+    document.getElementById("lesson-feedback");
+
+  const button =
+    document.getElementById("check-answer");
+
+  const options = [
+    ...document.querySelectorAll(
+      "#lesson-options .answer-option"
+    )
+  ];
+
+  if (!answered) {
+    if (selectedAnswer === null) return;
+
+    answered = true;
+
+    const correct =
+      selectedAnswer === activeLesson.answer;
+
+    options.forEach((option, index) => {
+      if (index === activeLesson.answer) {
+        option.classList.add("correct");
+      } else if (index === selectedAnswer) {
+        option.classList.add("wrong");
+      }
+    });
+
+    feedback.className =
+      "feedback" + (correct ? "" : " bad");
+
+    feedback.textContent =
+      (correct ? "Bonne réponse ! " : "Pas tout à fait. ") +
+      activeLesson.why;
+
+    document.getElementById("lesson-progress-bar").style.width =
+      "100%";
+
+    if (correct) {
+      if (!save.completed.includes(activeLesson.key)) {
+        save.completed.push(activeLesson.key);
+        save.xp += 10;
+        save.gems += 2;
+
+        recordDailyActivity();
+        persist();
+      }
+
+      button.textContent = "Continuer";
+    } else {
+      button.textContent = "Réessayer";
+    }
+
+    return;
+  }
+
+  if (selectedAnswer !== activeLesson.answer) {
+    selectedAnswer = null;
+    answered = false;
+
+    options.forEach(option => {
+      option.className = "answer-option";
+    });
+
+    feedback.className = "feedback hidden";
+
+    button.textContent = "Vérifier";
+    button.disabled = true;
+
+    document.getElementById("lesson-progress-bar").style.width =
+      "20%";
+
+    return;
+  }
+
+  activeLesson = null;
+
+  renderCourses();
+  showScreen("home-screen");
+};
+
+document.getElementById("close-lesson").onclick = () => {
+  activeLesson = null;
+
+  renderCourses();
+  showScreen("home-screen");
+};
+
+/* CODE LAB */
+
+const initialCode =
+  'const prenom = "Alex";\nconsole.log("Bonjour " + prenom + " !");';
+
+document.getElementById("run-code").onclick = () => {
+  const output = document.getElementById("code-output");
+  const logs = [];
+
+  try {
+    const fn = new Function(
+      "console",
+      document.getElementById("code-input").value
+    );
+
+    fn({
+      log: (...args) => {
+        logs.push(
+          args.map(value =>
+            typeof value === "object"
+              ? JSON.stringify(value)
+              : String(value)
+          ).join(" ")
+        );
+      }
+    });
+
+    output.textContent =
+      logs.join("\n") ||
+      "Code exécuté. (Aucun affichage)";
+
+  } catch (error) {
+    output.textContent =
+      "Erreur : " + error.message;
+  }
+};
+
+document.getElementById("reset-code").onclick = () => {
+  document.getElementById("code-input").value =
+    initialCode;
+
+  document.getElementById("code-output").textContent =
+    "Le résultat apparaîtra ici…";
+};
+
+/* EVENEMENTS */
+
+document.getElementById("auth-form").addEventListener(
+  "submit",
+  handleAuthSubmit
+);
+
+document.getElementById("auth-switch").addEventListener(
+  "click",
+  () => {
+    showAuth(
+      authMode === "register" ? "login" : "register"
+    );
+  }
+);
+
+document.getElementById("logout-button").addEventListener(
+  "click",
+  logout
+);
+
+document.getElementById("delete-account-button").addEventListener(
+  "click",
+  deleteCurrentAccount
+);
+
+document.getElementById("avatar-next").addEventListener(
+  "click",
+  () => {
+    save.avatar = selectedAvatar;
+
+    persist();
+    showOnboardingStep("questions");
+  }
+);
+
+document.getElementById("questions-back").addEventListener(
+  "click",
+  () => {
+    showOnboardingStep("avatar");
+  }
+);
+
+document.getElementById("questions-next").addEventListener(
+  "click",
+  () => {
+    const answers = collectProfileAnswers();
+
+    if (!answers) return;
+
+    save.profile = answers;
+
+    persist();
+
+    quizIndex = 0;
+    quizAnswers = [];
+
+    showOnboardingStep("quiz");
+    showQuizQuestion();
+  }
+);
+
+document.getElementById("quiz-back").addEventListener(
+  "click",
+  () => {
+    showOnboardingStep("questions");
+  }
+);
+
+document.getElementById("quiz-next").addEventListener(
+  "click",
+  () => {
+    if (selectedQuizAnswer === null) return;
+
+    quizAnswers[quizIndex] = selectedQuizAnswer;
+
+    if (quizIndex < QUIZ.length - 1) {
+      quizIndex++;
+      showQuizQuestion();
+    } else {
+      showQuizResult();
+    }
+  }
+);
+
+document.getElementById("finish-onboarding").addEventListener(
+  "click",
+  finishOnboarding
+);
+
+/* DEMARRAGE */
+
+async function initializeApp() {
+  accounts = loadAccounts();
+  
+  const sessionId = localStorage.getItem(SESSION_KEY);
+  
+  if (sessionId) {
+    const account = accounts.find(
+      item => item.id === sessionId
+    );
+    
+    if (account) {
+      connectAccount(account);
+      return;
+    }
+  }
+  
+  showAuth(accounts.length ? "login" : "register");
+}
+
+initializeApp();
